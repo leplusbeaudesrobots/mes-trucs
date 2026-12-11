@@ -33,10 +33,12 @@ jobs:
           FORCE: ${{ github.event.inputs.heure }}
           MANUEL: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
+          if [ -z "$VAPID_PRIVATE_KEY" ]; then echo "::notice::Rappels pas encore réglés."; exit 0; fi
           npm install --no-save --silent web-push@3.6.7
           node -e '
             const wp = require("web-push");
-            if (!process.env.VAPID_PRIVATE_KEY) { console.error("::error::Secret VAPID_PRIVATE_KEY manquant"); process.exit(1); }
+            // Pas encore réglé : on s’arrête sans erreur (sinon GitHub envoie un mail d’échec toutes les heures)
+            if (!process.env.VAPID_PRIVATE_KEY) { console.log("::notice::Rappels pas encore réglés : secret VAPID_PRIVATE_KEY manquant."); process.exit(0); }
             wp.setVapidDetails("https://leplusbeaudesrobots.github.io/mes-trucs/",
               "BHbhhF3hPD7ZntGN8L4N0CdwZUw8XNneOCwMo6JiUBC_0Y3c9HS41qujO5rV68pn-nwLb0XJzpA7izMWbx9O9_M",
               process.env.VAPID_PRIVATE_KEY);
@@ -46,7 +48,7 @@ jobs:
             console.log("Paris : " + heure + "h" + (dimanche ? ", dimanche" : ""));
             const manuel = process.env.MANUEL === "true", force = process.env.FORCE ? +process.env.FORCE : null;
             const telephones = ["PUSH_1", "PUSH_2", "PUSH_3", "PUSH_SUBSCRIPTION"].map(k => [k, process.env[k]]).filter(([, v]) => v);
-            if (!telephones.length) { console.error("::error::Aucun téléphone : crée le secret PUSH_1"); process.exit(1); }
+            if (!telephones.length) { console.log("::notice::Aucun téléphone : crée le secret PUSH_1."); process.exit(0); }
             let echec = false;
             (async () => {
               for (const [nom, brut] of telephones) {
