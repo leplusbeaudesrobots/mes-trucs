@@ -1,4 +1,5 @@
-# Rappels de Mes trucs. Passe toutes les heures et envoie un signal à chaque téléphone à l'heure qu'il a choisie
+# Rappels de Mes trucs. Passe deux fois par heure et envoie un signal à chaque téléphone dès que son heure est passée.
+# GitHub saute souvent des passages : le signal est renvoyé jusqu'à minuit, le téléphone n'en montre qu'un par jour
 # (heure de Paris, été comme hiver). Le dimanche, le signal demande le point de la semaine.
 # Le signal ne contient aucune tâche : c'est le téléphone qui choisit quoi afficher.
 # Secrets (Settings, Secrets and variables, Actions) :
@@ -10,6 +11,7 @@ name: Rappels
 on:
   schedule:
     - cron: '52 * * * *'    # 8 minutes avant chaque heure (GitHub démarre souvent en retard)
+    - cron: '22 * * * *'    # deuxième chance, GitHub saute beaucoup de passages
   workflow_dispatch:
     inputs:
       heure:
@@ -42,7 +44,7 @@ jobs:
             wp.setVapidDetails("https://leplusbeaudesrobots.github.io/mes-trucs/",
               "BHbhhF3hPD7ZntGN8L4N0CdwZUw8XNneOCwMo6JiUBC_0Y3c9HS41qujO5rV68pn-nwLb0XJzpA7izMWbx9O9_M",
               process.env.VAPID_PRIVATE_KEY);
-            // Heure de Paris visée : celle qui commence dans quelques minutes (tolère jusqu’à 1 h de retard de GitHub)
+            // Heure de Paris : celle qui commence dans quelques minutes (GitHub démarre souvent en retard)
             const fmt = o => new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", ...o }).format(new Date(Date.now() + 9 * 60000));
             const heure = parseInt(fmt({ hour: "2-digit", hourCycle: "h23" }), 10), dimanche = fmt({ weekday: "long" }) === "Sunday";
             console.log("Paris : " + heure + "h" + (dimanche ? ", dimanche" : ""));
@@ -54,10 +56,11 @@ jobs:
               for (const [nom, brut] of telephones) {
                 let code; try { code = JSON.parse(brut); } catch (e) { console.error("::error::" + nom + " : code illisible, recopie-le depuis l’appli"); echec = true; continue; }
                 const abo = code.s || code, h = code.h || 18;
-                const vise = force !== null ? force : (manuel ? h : heure);
-                if (h !== vise) { console.log(nom + " : rappel à " + h + "h, pas maintenant."); continue; }
+                // Planifié : dès que l’heure choisie est passée, jusqu’à minuit (le téléphone ignore les doublons du jour)
+                const ok = force !== null ? h === force : (manuel || heure >= h);
+                if (!ok) { console.log(nom + " : rappel à " + h + "h, pas encore."); continue; }
                 try {
-                  const r = await wp.sendNotification(abo, JSON.stringify({ type: dimanche ? "week" : "soir" }), { TTL: 3 * 3600, urgency: "high" });
+                  const r = await wp.sendNotification(abo, JSON.stringify({ type: dimanche ? "week" : "soir", test: manuel }), { TTL: 3 * 3600, urgency: "high" });
                   console.log(nom + " : envoyé (" + r.statusCode + ")" + (dimanche ? ", point du dimanche" : ""));
                 } catch (e) {
                   echec = true;

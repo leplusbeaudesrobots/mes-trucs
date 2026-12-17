@@ -1,5 +1,5 @@
 // Mes trucs : fonctionne hors ligne. Change VERSION à chaque mise à jour du code.
-const VERSION = 'mes-trucs-v11';
+const VERSION = 'mes-trucs-v12';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './sc-add.png', './sc-tonight.png', './sc-today.png', './sc-tomorrow.png', './badge-96.png'];
 
 self.addEventListener('install', e => {
@@ -111,15 +111,20 @@ async function showWeek() {
   });
 }
 
-async function onSignal(kind) {
+// GitHub saute souvent des passages : il renvoie donc le signal à chaque passage après l'heure choisie.
+// Un seul rappel par jour : les signaux suivants du même jour restent silencieux.
+async function onSignal(kind, test) {
+  const today = isoDay();
+  if (!test && await idbGet('lastSignal').catch(() => null) === today) return quiet('Déjà rappelé aujourd’hui');
+  await idbSet('lastSignal', today).catch(() => {});
   const pause = await idbGet('pauseUntil').catch(() => 0);
   if (pause && Date.now() < pause) return quiet('Rappels en pause');
   return kind === 'week' ? showWeek() : showEvening();
 }
 
 self.addEventListener('push', e => {
-  let kind = 'soir'; try { kind = (e.data && e.data.json().type) || 'soir'; } catch (err) {}
-  e.waitUntil(onSignal(kind));
+  let d = {}; try { d = (e.data && e.data.json()) || {}; } catch (err) {}
+  e.waitUntil(onSignal(d.type || 'soir', d.test));
 });
 self.addEventListener('message', e => {
   if (e.data && e.data.type === 'test') e.waitUntil(e.data.kind === 'week' ? showWeek() : showEvening());
